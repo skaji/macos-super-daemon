@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -357,6 +358,28 @@ func call(dir string, req request) (response, error) {
 	return res, nil
 }
 
+func printLogHead(path string, out io.Writer) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	reader := bufio.NewReader(file)
+	for range 10 {
+		line, err := reader.ReadString('\n')
+		if _, writeErr := io.WriteString(out, line); writeErr != nil {
+			return writeErr
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: macos-super-daemon --version | server | exec command [args...] | stop PID | status | log | service install|start|restart|stop")
@@ -411,9 +434,7 @@ func run(args []string) error {
 			}
 		}
 		if !running {
-			tail := exec.Command("/usr/bin/tail", "-n", "10", filepath.Join(dir, "log.txt"))
-			tail.Stdout, tail.Stderr = os.Stderr, os.Stderr
-			if err := tail.Run(); err != nil {
+			if err := printLogHead(filepath.Join(dir, "log.txt"), os.Stderr); err != nil {
 				return fmt.Errorf("command exited within one second; read log: %w", err)
 			}
 			return fmt.Errorf("command exited within one second (PID %d); it may have failed to start", res.Process.PID)

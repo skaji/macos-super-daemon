@@ -41,7 +41,7 @@ This prevents Herdr from terminating them when the originating terminal closes.
 They run directly without a shell, and their stdin is disconnected.
 To use shell syntax, run a shell explicitly: `macos-super-daemon exec sh -c '...'`.
 After one second, `exec` checks whether the command is still running. If it has
-exited, `exec` fails and prints the last 10 lines of the log.
+exited, `exec` fails and prints the first 10 lines of the log.
 
 List running commands as JSON, or stop one by sending it SIGTERM:
 

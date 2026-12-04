@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -12,6 +13,23 @@ import (
 	"testing"
 	"time"
 )
+
+func TestPrintLogHead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log.txt")
+	for _, content := range []string{"", "one\ntwo", strings.Repeat("x\n", 10) + "extra\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var output bytes.Buffer
+		if err := printLogHead(path, &output); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.TrimSuffix(content, "extra\n")
+		if output.String() != want {
+			t.Fatalf("got %q, want %q", output.String(), want)
+		}
+	}
+}
 
 func testServer(t *testing.T) (*server, string) {
 	t.Helper()
@@ -299,7 +317,7 @@ func TestCLIExecAndLog(t *testing.T) {
 		return cmd.CombinedOutput()
 	}
 	output, err := cli("exec", "/bin/sh", "-c", "for i in $(seq 1 15); do echo line$i; done; exit 1")
-	if err == nil || !strings.Contains(string(output), "command exited within one second") || !strings.Contains(string(output), "line15") || strings.Contains(string(output), "line1\n") {
+	if err == nil || !strings.Contains(string(output), "command exited within one second") || !strings.Contains(string(output), "line9\n") || strings.Contains(string(output), "line10\n") {
 		t.Fatalf("early exit: output %q, error %v", output, err)
 	}
 	output, err = cli("exec", "/bin/sh", "-c", "sleep 3 & exit 1")

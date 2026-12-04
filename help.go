@@ -25,7 +25,7 @@ Use "macos-super-daemon <command> --help" for command help.
 
 Start a command as a server child and print its PID and log path.
 Arguments after command are passed to the command unchanged.
-If the command exits within one second, print the last 10 log lines and fail.
+If the command exits within one second, print the first 10 log lines and fail.
 `,
 	"log": `Usage: macos-super-daemon log
 
