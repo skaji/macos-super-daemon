@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -255,5 +256,69 @@ func TestHerdrScopeNotInherited(t *testing.T) {
 	want := fmt.Sprintf("%d scope=unset other=preserved similar=preserved\n", p.PID)
 	if !strings.Contains(string(output), want) {
 		t.Fatalf("unexpected log: %q", output)
+	}
+}
+
+func TestCLIExecAndLog(t *testing.T) {
+	home, err := os.MkdirTemp("/tmp", "msd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".macos-super-daemon")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(filepath.Join(dir, "log.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &server{log: &logFile{file: file}, children: make(map[int]*child)}
+	listener, err := net.Listen("unix", filepath.Join(dir, "server.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go s.handle(conn)
+		}
+	}()
+	t.Cleanup(func() {
+		_ = listener.Close()
+		s.shutdown(time.Second)
+		_ = file.Close()
+	})
+	cli := func(args ...string) ([]byte, error) {
+		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestHelpProcess$", "--"}, args...)...)
+		cmd.Env = append(os.Environ(), "TEST_HELP_PROCESS=1")
+		return cmd.CombinedOutput()
+	}
+	output, err := cli("exec", "/bin/sh", "-c", "for i in $(seq 1 15); do echo line$i; done; exit 1")
+	if err == nil || !strings.Contains(string(output), "command exited within one second") || !strings.Contains(string(output), "line15") || strings.Contains(string(output), "line1\n") {
+		t.Fatalf("early exit: output %q, error %v", output, err)
+	}
+	output, err = cli("exec", "/bin/sh", "-c", "sleep 3 & exit 1")
+	if err == nil || !strings.Contains(string(output), "command exited within one second") {
+		t.Fatalf("early exit with inherited output pipes: output %q, error %v", output, err)
+	}
+	output, err = cli("exec", "/bin/sleep", "60")
+	if err != nil || !strings.Contains(string(output), "Started PID ") {
+		t.Fatalf("running command: output %q, error %v", output, err)
+	}
+	output, err = cli("log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "log.txt"))
+	if err != nil || string(output) != string(want) {
+		t.Fatalf("log: got %q, want %q, read error %v", output, want, err)
+	}
+	if _, err := cli("log", "extra"); err == nil {
+		t.Fatal("log with extra argument succeeded")
 	}
 }

@@ -40,6 +40,8 @@ Commands inherit the current working directory and environment, except for `HC_S
 This prevents Herdr from terminating them when the originating terminal closes.
 They run directly without a shell, and their stdin is disconnected.
 To use shell syntax, run a shell explicitly: `macos-super-daemon exec sh -c '...'`.
+After one second, `exec` checks whether the command is still running. If it has
+exited, `exec` fails and prints the last 10 lines of the log.
 
 List running commands as JSON, or stop one by sending it SIGTERM:
 
@@ -61,6 +63,7 @@ Each line begins with a timestamp and PID.
 The log includes command starts and exits, stop requests, and server starts and shutdowns.
 The server start log includes the version.
 For a command terminated by a signal, the exit log includes the signal number and description.
+Run `macos-super-daemon log` to print the entire log.
 
 Output without a trailing newline is logged when the command exits.
 If a command's descendants inherit its output pipes, the pipes are closed two seconds after the command exits.

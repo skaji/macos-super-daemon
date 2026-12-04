@@ -11,6 +11,7 @@ Commands:
   exec command [args...]  Start a command
   stop PID                Send SIGTERM to a running command
   status                  List running commands as JSON
+  log                     Print the log
   service                 Manage the LaunchAgent
   server                  Run the server
 
@@ -24,6 +25,11 @@ Use "macos-super-daemon <command> --help" for command help.
 
 Start a command as a server child and print its PID and log path.
 Arguments after command are passed to the command unchanged.
+If the command exits within one second, print the last 10 log lines and fail.
+`,
+	"log": `Usage: macos-super-daemon log
+
+Print the entire log.
 `,
 	"stop": `Usage: macos-super-daemon stop PID
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -358,7 +359,7 @@ func call(dir string, req request) (response, error) {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: macos-super-daemon --version | server | exec command [args...] | stop PID | status | service install|start|restart|stop")
+		return errors.New("usage: macos-super-daemon --version | server | exec command [args...] | stop PID | status | log | service install|start|restart|stop")
 	}
 	if message, ok := helpMessage(args); ok {
 		_, err := fmt.Fprint(os.Stdout, message)
@@ -396,8 +397,40 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		time.Sleep(time.Second)
+		status, err := call(dir, request{Action: "status"})
+		if err != nil {
+			return err
+		}
+		running := false
+		for _, p := range status.Processes {
+			// The server can still be draining output after the process exits.
+			if p.PID == res.Process.PID && p.Started.Equal(res.Process.Started) && !errors.Is(syscall.Kill(p.PID, 0), syscall.ESRCH) {
+				running = true
+				break
+			}
+		}
+		if !running {
+			tail := exec.Command("/usr/bin/tail", "-n", "10", filepath.Join(dir, "log.txt"))
+			tail.Stdout, tail.Stderr = os.Stderr, os.Stderr
+			if err := tail.Run(); err != nil {
+				return fmt.Errorf("command exited within one second; read log: %w", err)
+			}
+			return fmt.Errorf("command exited within one second (PID %d); it may have failed to start", res.Process.PID)
+		}
 		fmt.Printf("Started PID %d\nlog: %s\n", res.Process.PID, filepath.Join(dir, "log.txt"))
 		return nil
+	case "log":
+		if len(args) != 1 {
+			return errors.New("usage: macos-super-daemon log")
+		}
+		file, err := os.Open(filepath.Join(dir, "log.txt"))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = file.Close() }()
+		_, err = io.Copy(os.Stdout, file)
+		return err
 	case "stop":
 		if len(args) != 2 {
 			return errors.New("usage: macos-super-daemon stop PID")
